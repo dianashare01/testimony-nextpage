@@ -88,16 +88,19 @@
       ['둘러보기 시작', nf(g('tour').views), nf(g('tour').uniq) + '명']
     ];
 
+    /* 「N명 다녀감」 줄은 뺐습니다.
+       전시관·둘러보기는 그날 첫 화면이 언제나 홈이라 이 값이 늘 0이어서,
+       보시는 분이 「아무도 안 왔다」로 오해하기 쉬웠습니다.
+       사람 수는 아래 「날짜별 다녀간 수」 표에 그대로 남아 있습니다. */
     var box = $('#stats');
     box.innerHTML = '';
     list.forEach(function (it) {
       var d = document.createElement('div');
       d.className = 'stat';
-      d.innerHTML = '<div class="k"></div><div class="v"></div><div class="k"></div>';
+      d.innerHTML = '<div class="k"></div><div class="v"></div>';
       var p = d.children;
       p[0].textContent = it[0];
       p[1].textContent = it[1];
-      p[2].textContent = it[2] + ' 다녀감';
       box.appendChild(d);
     });
 
@@ -146,7 +149,8 @@
     var t = $('#rooms');
     t.innerHTML = '';
     var head = t.insertRow();
-    ['전시실', '열어 본 수', '다녀간 사람'].forEach(function (h) {
+    /* 「다녀간 사람」 칸은 뺐습니다 — 전시실에서는 언제나 0으로만 찍힙니다 */
+    ['전시실', '열어 본 수'].forEach(function (h) {
       var th = document.createElement('th');
       th.textContent = h;
       head.appendChild(th);
@@ -155,7 +159,7 @@
     if (!rows.length) {
       var r = t.insertRow();
       var c = r.insertCell();
-      c.colSpan = 3;
+      c.colSpan = 2;
       c.textContent = '아직 기록이 없습니다.';
       return;
     }
@@ -165,7 +169,6 @@
       var tr = t.insertRow();
       tr.insertCell().textContent = no + ' · ' + roomName(no);
       tr.insertCell().textContent = nf(r.views);
-      tr.insertCell().textContent = nf(r.uniq) + '명';
     });
   }
 
