@@ -184,55 +184,65 @@
     return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
 
+  function weekday(day) {
+    var p = day.split('-');
+    return WEEK[new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()];
+  }
+
+  /* 「홈페이지」·「온라인 전시관」·「둘러보기 시작」 칸은 화면 위 카드와 똑같이
+     한국어 화면만 셉니다. 영어·일본어·중국어로 열어 본 수는 섞지 않고
+     맨 뒤에 따로 두었습니다 — 안 그러면 화면 숫자와 파일 숫자가 달라집니다. */
   function csvText(rows) {
-    /* 날짜 → 화면 → 열어 본 수 */
     var by = {};
     var rooms = {};
+    var pick = function (day) {
+      return by[day] || (by[day] = {
+        people: 0, home: 0, hall: 0, tour: 0, homeF: 0, hallF: 0, room: {}
+      });
+    };
+
     rows.forEach(function (r) {
-      var d = by[r.day] || (by[r.day] = { uniq: 0, room: {} });
+      var d = pick(r.day);
       var p = r.page;
       if (p.indexOf('room:') === 0) {
         var no = p.slice(5);
         rooms[no] = true;
         d.room[no] = (d.room[no] || 0) + r.views;
-      } else if (p === 'home' || p.indexOf('home.') === 0) {
-        d.home = (d.home || 0) + r.views;
-        if (p !== 'home') d.homeF = (d.homeF || 0) + r.views;
-      } else if (p === 'hall' || p.indexOf('hall.') === 0) {
-        d.hall = (d.hall || 0) + r.views;
-      } else if (p === 'tour' || p.indexOf('tour.') === 0) {
-        d.tour = (d.tour || 0) + r.views;
-      }
-      d.uniq += r.uniq;
+      } else if (p === 'home') { d.home += r.views; d.people += r.uniq; }
+      else if (p === 'hall') { d.hall += r.views; }
+      else if (p === 'tour') { d.tour += r.views; }
+      else if (p.indexOf('home.') === 0) { d.homeF += r.views; }
+      else if (p.indexOf('hall.') === 0) { d.hallF += r.views; }
     });
 
     var nos = Object.keys(rooms).sort();
-    var head = ['날짜', '요일', '홈페이지', '그중 외국어', '다녀간 사람',
+    var head = ['날짜', '요일', '다녀간 사람', '홈페이지',
       '온라인 전시관', '온라인 전시관 누적', '둘러보기 시작', '전시실 합계'];
     nos.forEach(function (no) { head.push(no + ' · ' + roomName(no)); });
+    head.push('외국어 홈페이지', '외국어 전시관');
 
     var lines = [head.map(cell).join(',')];
     var cum = 0;
-    var tot = { home: 0, homeF: 0, uniq: 0, hall: 0, tour: 0, rooms: 0, room: {} };
+    var tot = { people: 0, home: 0, hall: 0, tour: 0, homeF: 0, hallF: 0, rooms: 0, room: {} };
 
     Object.keys(by).sort().forEach(function (day) {
       var d = by[day];
       var sumRoom = nos.reduce(function (a, no) { return a + (d.room[no] || 0); }, 0);
-      cum += d.hall || 0;
+      cum += d.hall;
 
-      tot.home += d.home || 0; tot.homeF += d.homeF || 0; tot.uniq += d.uniq;
-      tot.hall += d.hall || 0; tot.tour += d.tour || 0; tot.rooms += sumRoom;
+      ['people', 'home', 'hall', 'tour', 'homeF', 'hallF'].forEach(function (k) { tot[k] += d[k]; });
+      tot.rooms += sumRoom;
       nos.forEach(function (no) { tot.room[no] = (tot.room[no] || 0) + (d.room[no] || 0); });
 
-      var line = [day, WEEK[new Date(day + 'T00:00:00+09:00').getDay()],
-        d.home || 0, d.homeF || 0, d.uniq,
-        d.hall || 0, cum, d.tour || 0, sumRoom];
+      var line = [day, weekday(day), d.people, d.home, d.hall, cum, d.tour, sumRoom];
       nos.forEach(function (no) { line.push(d.room[no] || 0); });
+      line.push(d.homeF, d.hallF);
       lines.push(line.map(cell).join(','));
     });
 
-    var last = ['합계', '', tot.home, tot.homeF, tot.uniq, tot.hall, '', tot.tour, tot.rooms];
+    var last = ['합계', '', tot.people, tot.home, tot.hall, '', tot.tour, tot.rooms];
     nos.forEach(function (no) { last.push(tot.room[no] || 0); });
+    last.push(tot.homeF, tot.hallF);
     lines.push(last.map(cell).join(','));
 
     return lines.join('\r\n');
