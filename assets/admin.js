@@ -172,18 +172,93 @@
     });
   }
 
-  function csv() {
-    var lines = ['날짜,화면,열어 본 수,다녀간 사람'];
-    DATA.rows.forEach(function (r) {
-      var name = r.page.indexOf('room:') === 0 ? roomName(r.page.slice(5)) : r.page;
-      lines.push([r.day, '"' + String(name).replace(/"/g, '""') + '"', r.views, r.uniq].join(','));
+  /* ── 내려받기 ───────────────────────────────
+     화면 위의 「최근 N일」 과 상관없이 언제나 첫날부터 오늘까지 전부 담습니다.
+     한 날짜가 한 줄이고, 칸 이름은 화면에 보이는 말 그대로입니다.
+     발주처 기준값 표와 나란히 놓고 보려고 누적 칸도 같이 넣었습니다. */
+
+  var WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+
+  function cell(v) {
+    var s = String(v === undefined || v === null ? '' : v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function csvText(rows) {
+    /* 날짜 → 화면 → 열어 본 수 */
+    var by = {};
+    var rooms = {};
+    rows.forEach(function (r) {
+      var d = by[r.day] || (by[r.day] = { uniq: 0, room: {} });
+      var p = r.page;
+      if (p.indexOf('room:') === 0) {
+        var no = p.slice(5);
+        rooms[no] = true;
+        d.room[no] = (d.room[no] || 0) + r.views;
+      } else if (p === 'home' || p.indexOf('home.') === 0) {
+        d.home = (d.home || 0) + r.views;
+        if (p !== 'home') d.homeF = (d.homeF || 0) + r.views;
+      } else if (p === 'hall' || p.indexOf('hall.') === 0) {
+        d.hall = (d.hall || 0) + r.views;
+      } else if (p === 'tour' || p.indexOf('tour.') === 0) {
+        d.tour = (d.tour || 0) + r.views;
+      }
+      d.uniq += r.uniq;
     });
-    var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = '다녀간수_' + DATA.today + '.csv';
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+
+    var nos = Object.keys(rooms).sort();
+    var head = ['날짜', '요일', '홈페이지', '그중 외국어', '다녀간 사람',
+      '온라인 전시관', '온라인 전시관 누적', '둘러보기 시작', '전시실 합계'];
+    nos.forEach(function (no) { head.push(no + ' · ' + roomName(no)); });
+
+    var lines = [head.map(cell).join(',')];
+    var cum = 0;
+    var tot = { home: 0, homeF: 0, uniq: 0, hall: 0, tour: 0, rooms: 0, room: {} };
+
+    Object.keys(by).sort().forEach(function (day) {
+      var d = by[day];
+      var sumRoom = nos.reduce(function (a, no) { return a + (d.room[no] || 0); }, 0);
+      cum += d.hall || 0;
+
+      tot.home += d.home || 0; tot.homeF += d.homeF || 0; tot.uniq += d.uniq;
+      tot.hall += d.hall || 0; tot.tour += d.tour || 0; tot.rooms += sumRoom;
+      nos.forEach(function (no) { tot.room[no] = (tot.room[no] || 0) + (d.room[no] || 0); });
+
+      var line = [day, WEEK[new Date(day + 'T00:00:00+09:00').getDay()],
+        d.home || 0, d.homeF || 0, d.uniq,
+        d.hall || 0, cum, d.tour || 0, sumRoom];
+      nos.forEach(function (no) { line.push(d.room[no] || 0); });
+      lines.push(line.map(cell).join(','));
+    });
+
+    var last = ['합계', '', tot.home, tot.homeF, tot.uniq, tot.hall, '', tot.tour, tot.rooms];
+    nos.forEach(function (no) { last.push(tot.room[no] || 0); });
+    lines.push(last.map(cell).join(','));
+
+    return lines.join('\r\n');
+  }
+
+  function csv() {
+    var btn = $('#csv');
+    var was = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '만드는 중…';
+
+    /* 화면에 30일만 띄워 두었어도 파일에는 처음부터 다 넣습니다 */
+    api('/api/admin/visits?site=' + SITE + '&days=365').then(function (d) {
+      var text = csvText(fold(d).rows);
+      var blob = new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '다녀간수_' + DATA.today + '.csv';
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    }).catch(function (e) {
+      alert('내려받지 못했습니다: ' + e.message);
+    }).then(function () {
+      btn.disabled = false;
+      btn.textContent = was;
+    });
   }
 
   /* ── 문구 고치기 ─────────────────────────── */
