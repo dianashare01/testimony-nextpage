@@ -268,13 +268,38 @@
       .catch(function () { /* 못 읽으면 빈칸으로 보여 줍니다 */ });
   }
 
+  /* 손으로 맞춰 둔 값(「…​.manual」)을 제 짝에 합쳐서 한 숫자로 만듭니다.
+     화면에는 따로 표시하지 않고, 센 값과 더한 수만 보여 줍니다. */
+  function fold(d) {
+    if (!d) return d;
+    var base = function (p) { return String(p).replace(/\.manual$/, ''); };
+
+    var rows = {};
+    (d.rows || []).forEach(function (r) {
+      var k = r.day + '|' + base(r.page);
+      var g = rows[k] || (rows[k] = { day: r.day, page: base(r.page), views: 0, uniq: 0 });
+      g.views += r.views; g.uniq += r.uniq;
+    });
+    d.rows = Object.keys(rows).sort().map(function (k) { return rows[k]; });
+
+    var pages = {};
+    (d.byPage || []).forEach(function (r) {
+      var g = pages[base(r.page)] || (pages[base(r.page)] = { page: base(r.page), views: 0, uniq: 0 });
+      g.views += r.views; g.uniq += r.uniq;
+    });
+    d.byPage = Object.keys(pages).map(function (k) { return pages[k]; })
+      .sort(function (a, b) { return b.views - a.views; });
+
+    return d;
+  }
+
   function loadAll() {
     var days = Number($('#range').value) || 30;
     return Promise.all([
       api('/api/admin/visits?site=' + SITE + '&days=' + days),
       fetch(API + '/api/content?site=' + SITE).then(function (r) { return r.json(); })
     ]).then(function (res) {
-      DATA = res[0];
+      DATA = fold(res[0]);
       SAVED = (res[1] && res[1].items) || {};
       $('#updated').textContent = new Date().toLocaleString('ko-KR') + ' 기준';
       drawStats();
